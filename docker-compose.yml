@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  rfc-gateway:
+    build: .
+    container_name: rfc-gateway
+    ports:
+      - "9000:9000"  # Gateway API
+      - "9001:9001"  # Gateway Admin UI
+    environment:
+      - RFC_PASSWORD=agent1234
+      - REDIS_URL=redis://super-agent-redis:6379
+      - RFC_MAIN_URL=http://super-agent-zero:55080
+      - RFC_UI_URL=http://agent-zero-ui:55080
+      - RFC_TOOLS_URL=http://agent-zero-tools:55080
+      - LOG_LEVEL=INFO
+    volumes:
+      - ./src:/app/src
+      - ./config:/app/config
+    restart: unless-stopped
+    networks:
+      - super-agent-network
+      - rfc-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    depends_on:
+      - super-agent-zero
+
+  # Optional: Additional Agent Zero instances for distributed architecture
+  agent-zero-ui:
+    image: frdel/agent-zero-run:latest
+    container_name: agent-zero-ui
+    environment:
+      - INSTANCE_TYPE=ui
+      - RFC_PASSWORD=agent1234
+      - AUTH_PASSWORD=agent1234
+      - RFC_MODE=server
+    ports:
+      - "55081:55080"  # RFC port for UI instance
+    volumes:
+      - ./agent-ui-data:/a0/data
+    networks:
+      - rfc-network
+    profiles:
+      - distributed
+
+  agent-zero-tools:
+    image: frdel/agent-zero-run:latest
+    container_name: agent-zero-tools
+    environment:
+      - INSTANCE_TYPE=tools
+      - RFC_PASSWORD=agent1234
+      - AUTH_PASSWORD=agent1234
+      - RFC_MODE=server
+    ports:
+      - "55082:55080"  # RFC port for Tools instance
+    volumes:
+      - ./agent-tools-data:/a0/data
+    networks:
+      - rfc-network
+    profiles:
+      - distributed
+
+networks:
+  super-agent-network:
+    external: true
+  rfc-network:
+    driver: bridge
+
+volumes:
+  agent-ui-data:
+  agent-tools-data:
